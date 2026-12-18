@@ -330,7 +330,7 @@ public class OssClient : IDisposable {
             }
             return await this.CompleteMultipartUpload(key, uploadId, parts);
         } catch (Exception ex) {
-            try { await this.AbortMultipartUpload(key, uploadId); } catch (Exception _ab) { }
+            try { await this.AbortMultipartUpload(key, uploadId); } catch (Exception _ab) { /* best-effort: isolate optional callback/listener failure */ }
             return OssResult.Fail(ex.Message != null ? ex.Message : "流式上传失败");
         } finally {
             if (fs != null) { fs.Close(); }
@@ -425,7 +425,7 @@ public class OssClient : IDisposable {
         if (got < 0) {
             return OssResult.Fail((lastErr != null && lastErr.Length > 0) ? lastErr : "下载失败（未取得内容）");
         }
-        try { File.Delete(progress); } catch (Exception) { }
+        try { File.Delete(progress); } catch (Exception) { /* best-effort: ignore temp/backup cleanup failure */ }
         OssResult r = new OssResult();
         r.ok = true;
         r.statusCode = 200;
