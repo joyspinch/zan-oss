@@ -1,0 +1,12 @@
+{
+  "oss_multipart_upload": {
+    "arc": true,
+    "out": "tests/conformance/oss_multipart_upload.out",
+    "src": "tests/conformance/oss_multipart_upload.zan"
+  },
+  "oss_storage": {
+    "arc": true,
+    "out": "tests/conformance/oss_storage.out",
+    "src": "tests/conformance/oss_storage.zan"
+  }
+}
