@@ -235,17 +235,16 @@ public class OssConfig {
             if (totalL <= 0L || totalL > 2147483591L) { return false; }
             int total = (int)totalL;
             byte[] buf = new byte[total];
-            nint bp = (nint)buf;
-            if (preLen > 0) { NativeMemory.Copy(bp, rp + (nint)hostStart, preLen); }
-            if (blen > 0) { NativeMemory.Copy(bp + (nint)preLen, (nint)bkt, blen); }
-            if (sufLen > 0) { NativeMemory.Copy(bp + (nint)(preLen + blen), rp + (nint)sufStart, sufLen); }
-            hostPort = NativeMemory.GetString(bp, 0, total);
+            if (preLen > 0) { Buffer.CopyString(raw, hostStart, buf, 0, preLen); }
+            if (blen > 0) { Buffer.CopyString(bkt, 0, buf, preLen, blen); }
+            if (sufLen > 0) { Buffer.CopyString(raw, sufStart, buf, preLen + blen, sufLen); }
+            hostPort = Buffer.GetString(buf, 0, total);
             nextHostHasBucket = true;
         } else {
             if (!isIpv6 && !hostSafeBeforeColon) { return false; }
             hostPort = (hostStart == 0 && hostEnd == rawLen)
                 ? raw
-                : NativeMemory.GetString(rp, hostStart, hostEnd - hostStart);
+                : raw.Substring(hostStart, hostEnd - hostStart);
         }
         this.hostHasBucket = nextHostHasBucket;
         if (nextHostHasBucket) { this.pathStyle = false; }
@@ -283,12 +282,10 @@ public class OssConfig {
         int total = at + vlen + sufLen;
         if (total == 0) { return ""; }
         byte[] buf = new byte[total];
-        nint bp = (nint)buf;
-        nint sp = (nint)s;
-        if (at > 0) { NativeMemory.Copy(bp, sp, at); }
-        if (vlen > 0) { NativeMemory.Copy(bp + (nint)at, (nint)val, vlen); }
-        if (sufLen > 0) { NativeMemory.Copy(bp + (nint)(at + vlen), sp + (nint)sufStart, sufLen); }
-        return NativeMemory.GetString(bp, 0, total);
+        if (at > 0) { Buffer.CopyString(s, 0, buf, 0, at); }
+        if (vlen > 0) { Buffer.CopyString(val, 0, buf, at, vlen); }
+        if (sufLen > 0) { Buffer.CopyString(s, sufStart, buf, at + vlen, sufLen); }
+        return Buffer.GetString(buf, 0, total);
     }
 
     // 生成对象键：basePath 前缀 + 相对键（单次扫描去除两侧多余空白与斜杠，零中间子串分配）。
@@ -324,19 +321,18 @@ public class OssConfig {
         int kTail = kLen - kStart;
         if (pLen == 0) {
             if (kTail == 0) { return ""; }
-            return kStart == 0 ? rawKey : NativeMemory.GetString((nint)rawKey, kStart, kTail);
+            return kStart == 0 ? rawKey : rawKey.Substring(kStart, kTail);
         }
         if (kTail == 0) {
             return (pStart == 0 && pEnd == rawBase.Length)
                 ? rawBase
-                : NativeMemory.GetString((nint)rawBase, pStart, pLen);
+                : rawBase.Substring(pStart, pLen);
         }
         int total = pLen + 1 + kTail;
         byte[] buf = new byte[total];
-        nint bp = (nint)buf;
-        NativeMemory.Copy(bp, (nint)rawBase + (nint)pStart, pLen);
+        Buffer.CopyString(rawBase, pStart, buf, 0, pLen);
         buf[pLen] = 47;
-        NativeMemory.Copy(bp + (nint)(pLen + 1), (nint)rawKey + (nint)kStart, kTail);
-        return NativeMemory.GetString(bp, 0, total);
+        Buffer.CopyString(rawKey, kStart, buf, pLen + 1, kTail);
+        return Buffer.GetString(buf, 0, total);
     }
 }

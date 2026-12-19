@@ -36,7 +36,7 @@ public class TencentCosSigner {
             if (c >= 65 && c <= 90) { c = c + 32; }
             buf[i] = (byte)c;
         }
-        return NativeMemory.GetString((nint)buf, 0, n);
+        return Buffer.GetString(buf, 0, n);
     }
 
     // 单遍融合 RFC3986 编码 + 小写化（含 %xx 小写十六进制），消除 Substring + Rfc3986 + AsciiLower 三重分配。
@@ -75,7 +75,7 @@ public class TencentCosSigner {
                 di = di + 3;
             }
         }
-        return NativeMemory.GetString((nint)buf, 0, outLen);
+        return Buffer.GetString(buf, 0, outLen);
     }
 
     /// <summary>HttpString = 小写方法 + "\n/" + 键 + "\n" + 参数 + "\n" + 头 + "\n"。
@@ -87,15 +87,14 @@ public class TencentCosSigner {
         int kl = k.Length;
         int total = vl + 2 + kl + 3;
         byte[] buf = new byte[total];
-        nint bp = (nint)buf;
-        if (vl > 0) { NativeMemory.Copy(bp, (nint)v, vl); }
+        if (vl > 0) { Buffer.CopyString(v, 0, buf, 0, vl); }
         buf[vl] = 10;
         buf[vl + 1] = 47;
-        if (kl > 0) { NativeMemory.Copy(bp + (nint)(vl + 2), (nint)k, kl); }
+        if (kl > 0) { Buffer.CopyString(k, 0, buf, vl + 2, kl); }
         buf[vl + 2 + kl] = 10;
         buf[vl + 3 + kl] = 10;
         buf[vl + 4 + kl] = 10;
-        return NativeMemory.GetString(bp, 0, total);
+        return Buffer.GetString(buf, 0, total);
     }
 
     /// <summary>带查询参数的 HttpString（按 COS 规范对参数名小写并按字典序排列）。</summary>
@@ -116,7 +115,7 @@ public class TencentCosSigner {
             string p = queryPairs[i];
             if (p == null || p.Length == 0) { continue; }
             int plen = p.Length;
-            int eq = NativeMemory.Find((nint)p, 0, 61, plen);
+            int eq = Buffer.IndexOf(p, 0, plen, (byte)61);
             string encK = eq < 0
                 ? TencentCosSigner.Rfc3986LowerSlice(p, 0, plen)
                 : TencentCosSigner.Rfc3986LowerSlice(p, 0, eq);
@@ -145,7 +144,6 @@ public class TencentCosSigner {
         }
         int kBufLen = kTotal + (n - 1);
         byte[] kBuf = new byte[kBufLen];
-        nint kbp = (nint)kBuf;
         string v = TencentCosSigner.AsciiLower(verb);
         string k = key == null ? "" : key;
         int vl = v.Length;
@@ -153,11 +151,10 @@ public class TencentCosSigner {
         int pBufLen = pTotal + (n - 1);
         int hBufLen = vl + 2 + kl + 1 + pBufLen + 2;
         byte[] hBuf = new byte[hBufLen];
-        nint hbp = (nint)hBuf;
-        if (vl > 0) { NativeMemory.Copy(hbp, (nint)v, vl); }
+        if (vl > 0) { Buffer.CopyString(v, 0, hBuf, 0, vl); }
         hBuf[vl] = 10;
         hBuf[vl + 1] = 47;
-        if (kl > 0) { NativeMemory.Copy(hbp + (nint)(vl + 2), (nint)k, kl); }
+        if (kl > 0) { Buffer.CopyString(k, 0, hBuf, vl + 2, kl); }
         hBuf[vl + 2 + kl] = 10;
         int ko = 0;
         int ho = vl + 3 + kl;
@@ -171,9 +168,9 @@ public class TencentCosSigner {
             string ki = keys[i];
             int kil = ki.Length;
             if (kil > 0) {
-                NativeMemory.Copy(kbp + (nint)ko, (nint)ki, kil);
+                Buffer.CopyString(ki, 0, kBuf, ko, kil);
                 ko = ko + kil;
-                NativeMemory.Copy(hbp + (nint)ho, (nint)ki, kil);
+                Buffer.CopyString(ki, 0, hBuf, ho, kil);
                 ho = ho + kil;
             }
             hBuf[ho] = 61;  // '='
@@ -181,14 +178,14 @@ public class TencentCosSigner {
             string vi = vals[i];
             int vil = vi.Length;
             if (vil > 0) {
-                NativeMemory.Copy(hbp + (nint)ho, (nint)vi, vil);
+                Buffer.CopyString(vi, 0, hBuf, ho, vil);
                 ho = ho + vil;
             }
         }
         hBuf[ho] = 10;
         hBuf[ho + 1] = 10;
-        urlParamList = NativeMemory.GetString(kbp, 0, kBufLen);
-        return NativeMemory.GetString(hbp, 0, hBufLen);
+        urlParamList = Buffer.GetString(kBuf, 0, kBufLen);
+        return Buffer.GetString(hBuf, 0, hBufLen);
     }
 
     /// <summary>待签串：sha1\nkeyTime\nHex(SHA1(HttpString))\n。</summary>
@@ -200,13 +197,12 @@ public class TencentCosSigner {
         int hxl = hx.Length;
         int total = 5 + ktl + 1 + hxl + 1;
         byte[] buf = new byte[total];
-        nint bp = (nint)buf;
-        NativeMemory.Copy(bp, (nint)"sha1\n", 5);
-        if (ktl > 0) { NativeMemory.Copy(bp + (nint)5, (nint)kt, ktl); }
+        Buffer.CopyString("sha1\n", 0, buf, 0, 5);
+        if (ktl > 0) { Buffer.CopyString(kt, 0, buf, 5, ktl); }
         buf[5 + ktl] = 10;
-        if (hxl > 0) { NativeMemory.Copy(bp + (nint)(6 + ktl), (nint)hx, hxl); }
+        if (hxl > 0) { Buffer.CopyString(hx, 0, buf, 6 + ktl, hxl); }
         buf[6 + ktl + hxl] = 10;
-        return NativeMemory.GetString(bp, 0, total);
+        return Buffer.GetString(buf, 0, total);
     }
 
     /// <summary>签名字符串：Hex(HMAC-SHA1(Hex(HMAC-SHA1(密钥, keyTime)), 待签串))。</summary>
@@ -257,19 +253,18 @@ public class TencentCosSigner {
         int sigl = sig.Length;
         int total = 27 + akl + 13 + ktl + 12 + ktl + 33 + upll + 13 + sigl;
         byte[] buf = new byte[total];
-        nint bp = (nint)buf;
         int pos = 0;
-        NativeMemory.Copy(bp, (nint)"q-sign-algorithm=sha1&q-ak=", 27); pos = 27;
-        if (akl > 0) { NativeMemory.Copy(bp + (nint)pos, (nint)ak, akl); pos = pos + akl; }
-        NativeMemory.Copy(bp + (nint)pos, (nint)"&q-sign-time=", 13); pos = pos + 13;
-        if (ktl > 0) { NativeMemory.Copy(bp + (nint)pos, (nint)kt, ktl); pos = pos + ktl; }
-        NativeMemory.Copy(bp + (nint)pos, (nint)"&q-key-time=", 12); pos = pos + 12;
-        if (ktl > 0) { NativeMemory.Copy(bp + (nint)pos, (nint)kt, ktl); pos = pos + ktl; }
-        NativeMemory.Copy(bp + (nint)pos, (nint)"&q-header-list=&q-url-param-list=", 33); pos = pos + 33;
-        if (upll > 0) { NativeMemory.Copy(bp + (nint)pos, (nint)upl, upll); pos = pos + upll; }
-        NativeMemory.Copy(bp + (nint)pos, (nint)"&q-signature=", 13); pos = pos + 13;
-        if (sigl > 0) { NativeMemory.Copy(bp + (nint)pos, (nint)sig, sigl); }
-        return NativeMemory.GetString(bp, 0, total);
+        Buffer.CopyString("q-sign-algorithm=sha1&q-ak=", 0, buf, 0, 27); pos = 27;
+        if (akl > 0) { Buffer.CopyString(ak, 0, buf, pos, akl); pos = pos + akl; }
+        Buffer.CopyString("&q-sign-time=", 0, buf, pos, 13); pos = pos + 13;
+        if (ktl > 0) { Buffer.CopyString(kt, 0, buf, pos, ktl); pos = pos + ktl; }
+        Buffer.CopyString("&q-key-time=", 0, buf, pos, 12); pos = pos + 12;
+        if (ktl > 0) { Buffer.CopyString(kt, 0, buf, pos, ktl); pos = pos + ktl; }
+        Buffer.CopyString("&q-header-list=&q-url-param-list=", 0, buf, pos, 33); pos = pos + 33;
+        if (upll > 0) { Buffer.CopyString(upl, 0, buf, pos, upll); pos = pos + upll; }
+        Buffer.CopyString("&q-signature=", 0, buf, pos, 13); pos = pos + 13;
+        if (sigl > 0) { Buffer.CopyString(sig, 0, buf, pos, sigl); }
+        return Buffer.GetString(buf, 0, total);
     }
 
     /// <summary>签名有效期窗口（秒）：返回 "起始;结束"。</summary>

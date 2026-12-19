@@ -59,7 +59,7 @@ public class OssSigner {
                 di = di + 3;
             }
         }
-        return NativeMemory.GetString((nint)buf, 0, outLen);
+        return Buffer.GetString(buf, 0, outLen);
     }
 
     // 单遍规范化 S3 URI：若不以 '/' 开头则补前导 '/'，保留 '/' 其余按 RFC 3986 编码。
@@ -95,7 +95,7 @@ public class OssSigner {
                 di = di + 3;
             }
         }
-        return NativeMemory.GetString((nint)buf, 0, outLen);
+        return Buffer.GetString(buf, 0, outLen);
     }
 
     /// <summary>单字节转两位大写十六进制（寄存器无分支算术直出）。</summary>
@@ -105,7 +105,7 @@ public class OssSigner {
         byte[] buf = new byte[2];
         buf[0] = (byte)(h < 10 ? h + 48 : h + 55);
         buf[1] = (byte)(l < 10 ? l + 48 : l + 55);
-        return NativeMemory.GetString((nint)buf, 0, 2);
+        return Buffer.GetString(buf, 0, 2);
     }
 
     /// <summary>HMAC-SHA1。</summary>
@@ -153,7 +153,7 @@ public class OssSigner {
         if (data == null || data.Length == 0) {
             return OssSigner.Sha256Hex("");
         }
-        byte[] hw = NativeMemory.Sha256Bytes((nint)data, (long)data.Length);
+        byte[] hw = Buffer.Sha256Hardware(data, 0, data.Length);
         if (hw != null) { return Hex.Encode(hw, 32); }
         string fallback = data.ToStr(0, data.Length);
         byte[] h = Sha256.Hash(fallback, data.Length);
@@ -240,7 +240,7 @@ public class OssSigner {
             buf[26] = 71;  // 'G'
             buf[27] = 77;  // 'M'
             buf[28] = 84;  // 'T'
-            return NativeMemory.GetString((nint)buf, 0, 29);
+            return Buffer.GetString(buf, 0, 29);
         }
         return OssSigner.DAY_NAMES.Substring(dow, 3) + ", " + OssSigner.Pad2(day) + " "
             + OssSigner.MONTH_NAMES.Substring(mon, 3) + " " + Convert.ToString(year) + " "
@@ -277,7 +277,7 @@ public class OssSigner {
             OssSigner.Write2(buf, 11, minute);
             OssSigner.Write2(buf, 13, second);
             buf[15] = 90;  // 'Z'
-            return NativeMemory.GetString((nint)buf, 0, 16);
+            return Buffer.GetString(buf, 0, 16);
         }
         return Convert.ToString(year) + OssSigner.Pad2(month) + OssSigner.Pad2(day)
             + "T" + OssSigner.Pad2(hour) + OssSigner.Pad2(minute)
@@ -303,7 +303,7 @@ public class OssSigner {
             OssSigner.Write4(buf, 0, year);
             OssSigner.Write2(buf, 4, month);
             OssSigner.Write2(buf, 6, day);
-            return NativeMemory.GetString((nint)buf, 0, 8);
+            return Buffer.GetString(buf, 0, 8);
         }
         return Convert.ToString(year) + OssSigner.Pad2(month)
             + OssSigner.Pad2(day);
@@ -316,6 +316,6 @@ public class OssSigner {
         byte[] buf = new byte[2];
         buf[0] = (byte)(48 + v / 10);
         buf[1] = (byte)(48 + v % 10);
-        return NativeMemory.GetString((nint)buf, 0, 2);
+        return Buffer.GetString(buf, 0, 2);
     }
 }

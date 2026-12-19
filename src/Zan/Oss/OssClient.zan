@@ -309,7 +309,7 @@ public class OssClient : IDisposable {
                 int want = remaining > (long)partBytes ? partBytes : (int)remaining;
                 int got = 0;
                 while (got < want) {
-                    int n = fs.ReadInto((nint)buf + (nint)got, want - got);
+                    int n = fs.ReadBytes(buf, got, want - got);
                     if (n <= 0) { break; }
                     got = got + n;
                 }
@@ -318,7 +318,7 @@ public class OssClient : IDisposable {
                     return OssResult.Fail("上传中途读取本地文件失败");
                 }
                 byte[] chunk = got == partBytes ? buf : new byte[got];
-                if (got != partBytes) { NativeMemory.Copy((nint)chunk, (nint)buf, got); }
+                if (got != partBytes) { Buffer.BlockCopy(buf, 0, chunk, 0, got); }
                 OssResult pr = await this.UploadPart(key, uploadId, partNum, chunk);
                 if (!pr.ok) {
                     await this.AbortMultipartUpload(key, uploadId);

@@ -19,18 +19,17 @@ public class AliyunOssSigner {
         }
         int total = (int)totalL;
         byte[] buf = new byte[total];
-        nint bp = (nint)buf;
         int pos = 0;
-        if (v.Length > 0) { NativeMemory.Copy(bp, (nint)v, v.Length); pos = v.Length; }
+        if (v.Length > 0) { Buffer.CopyString(v, 0, buf, 0, v.Length); pos = v.Length; }
         buf[pos] = 10; pos = pos + 1;
-        if (md5.Length > 0) { NativeMemory.Copy(bp + (nint)pos, (nint)md5, md5.Length); pos = pos + md5.Length; }
+        if (md5.Length > 0) { Buffer.CopyString(md5, 0, buf, pos, md5.Length); pos = pos + md5.Length; }
         buf[pos] = 10; pos = pos + 1;
-        if (ct.Length > 0) { NativeMemory.Copy(bp + (nint)pos, (nint)ct, ct.Length); pos = pos + ct.Length; }
+        if (ct.Length > 0) { Buffer.CopyString(ct, 0, buf, pos, ct.Length); pos = pos + ct.Length; }
         buf[pos] = 10; pos = pos + 1;
-        if (dt.Length > 0) { NativeMemory.Copy(bp + (nint)pos, (nint)dt, dt.Length); pos = pos + dt.Length; }
+        if (dt.Length > 0) { Buffer.CopyString(dt, 0, buf, pos, dt.Length); pos = pos + dt.Length; }
         buf[pos] = 10; pos = pos + 1;
-        if (res.Length > 0) { NativeMemory.Copy(bp + (nint)pos, (nint)res, res.Length); }
-        return NativeMemory.GetString(bp, 0, total);
+        if (res.Length > 0) { Buffer.CopyString(res, 0, buf, pos, res.Length); }
+        return Buffer.GetString(buf, 0, total);
     }
 
     // 计算签名（Base64 文本）。
@@ -69,21 +68,20 @@ public class AliyunOssSigner {
         }
         int stsLen = (int)stsLenL;
         byte[] sbuf = new byte[stsLen];
-        nint sbp = (nint)sbuf;
         int pos = 0;
-        if (v.Length > 0) { NativeMemory.Copy(sbp, (nint)v, v.Length); pos = v.Length; }
+        if (v.Length > 0) { Buffer.CopyString(v, 0, sbuf, 0, v.Length); pos = v.Length; }
         sbuf[pos] = 10; sbuf[pos + 1] = 10; pos = pos + 2;
-        if (ct.Length > 0) { NativeMemory.Copy(sbp + (nint)pos, (nint)ct, ct.Length); pos = pos + ct.Length; }
+        if (ct.Length > 0) { Buffer.CopyString(ct, 0, sbuf, pos, ct.Length); pos = pos + ct.Length; }
         sbuf[pos] = 10; pos = pos + 1;
-        if (dt.Length > 0) { NativeMemory.Copy(sbp + (nint)pos, (nint)dt, dt.Length); pos = pos + dt.Length; }
+        if (dt.Length > 0) { Buffer.CopyString(dt, 0, sbuf, pos, dt.Length); pos = pos + dt.Length; }
         sbuf[pos] = 10; pos = pos + 1;
         sbuf[pos] = 47; pos = pos + 1;
-        if (b.Length > 0) { NativeMemory.Copy(sbp + (nint)pos, (nint)b, b.Length); pos = pos + b.Length; }
+        if (b.Length > 0) { Buffer.CopyString(b, 0, sbuf, pos, b.Length); pos = pos + b.Length; }
         if (k.Length > 0) {
             sbuf[pos] = 47; pos = pos + 1;
-            NativeMemory.Copy(sbp + (nint)pos, (nint)k, k.Length);
+            Buffer.CopyString(k, 0, sbuf, pos, k.Length);
         }
-        string sts = NativeMemory.GetString(sbp, 0, stsLen);
+        string sts = Buffer.GetString(sbuf, 0, stsLen);
         string sig = AliyunOssSigner.Sign(secretKey, sts);
         long outLenL = 4L + (long)ak.Length + 1L + (long)sig.Length;
         if (outLenL > 2147483591L) {
@@ -91,11 +89,10 @@ public class AliyunOssSigner {
         }
         int outLen = (int)outLenL;
         byte[] obuf = new byte[outLen];
-        nint obp = (nint)obuf;
-        NativeMemory.Copy(obp, (nint)"OSS ", 4);
-        if (ak.Length > 0) { NativeMemory.Copy(obp + (nint)4, (nint)ak, ak.Length); }
+        Buffer.CopyString("OSS ", 0, obuf, 0, 4);
+        if (ak.Length > 0) { Buffer.CopyString(ak, 0, obuf, 4, ak.Length); }
         obuf[4 + ak.Length] = 58;
-        if (sig.Length > 0) { NativeMemory.Copy(obp + (nint)(5 + ak.Length), (nint)sig, sig.Length); }
-        return NativeMemory.GetString(obp, 0, outLen);
+        if (sig.Length > 0) { Buffer.CopyString(sig, 0, obuf, 5 + ak.Length, sig.Length); }
+        return Buffer.GetString(obuf, 0, outLen);
     }
 }

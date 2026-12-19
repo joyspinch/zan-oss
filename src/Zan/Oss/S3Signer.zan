@@ -12,15 +12,14 @@ public class S3Signer {
         string s = service == null ? "" : service;
         int total = d.Length + 1 + r.Length + 1 + s.Length + 13;
         byte[] buf = new byte[total];
-        nint bp = (nint)buf;
         int pos = 0;
-        if (d.Length > 0) { NativeMemory.PutString(bp, pos, d, d.Length); pos = pos + d.Length; }
+        if (d.Length > 0) { Buffer.CopyString(d, 0, buf, pos, d.Length); pos = pos + d.Length; }
         buf[pos] = 47; pos = pos + 1;
-        if (r.Length > 0) { NativeMemory.PutString(bp, pos, r, r.Length); pos = pos + r.Length; }
+        if (r.Length > 0) { Buffer.CopyString(r, 0, buf, pos, r.Length); pos = pos + r.Length; }
         buf[pos] = 47; pos = pos + 1;
-        if (s.Length > 0) { NativeMemory.PutString(bp, pos, s, s.Length); pos = pos + s.Length; }
-        NativeMemory.PutString(bp, pos, "/aws4_request", 13);
-        return NativeMemory.GetString(bp, 0, total);
+        if (s.Length > 0) { Buffer.CopyString(s, 0, buf, pos, s.Length); pos = pos + s.Length; }
+        Buffer.CopyString("/aws4_request", 0, buf, pos, 13);
+        return Buffer.GetString(buf, 0, total);
     }
 
     // 规范化 URI：单遍 RFC3986 编码并保留 '/'，零分段 Substring 与 StringBuilder。
@@ -40,7 +39,7 @@ public class S3Signer {
             string p = pairs[i];
             if (p == null || p.Length == 0) { continue; }
             int plen = p.Length;
-            int eq = NativeMemory.Find((nint)p, 0, 61, plen);
+            int eq = Buffer.IndexOf(p, 0, plen, (byte)61);
             string en;
             string ev;
             if (eq < 0) {
@@ -73,7 +72,6 @@ public class S3Signer {
             encVals[j + 1] = cv;
         }
         byte[] buf = new byte[totalLen];
-        nint bp = (nint)buf;
         int pos = 0;
         for (int i = 0; i < n; i = i + 1) {
             if (i > 0) {
@@ -82,18 +80,18 @@ public class S3Signer {
             }
             string en = encNames[i];
             if (en.Length > 0) {
-                NativeMemory.PutString(bp, pos, en, en.Length);
+                Buffer.CopyString(en, 0, buf, pos, en.Length);
                 pos = pos + en.Length;
             }
             buf[pos] = 61;  // '='
             pos = pos + 1;
             string ev = encVals[i];
             if (ev.Length > 0) {
-                NativeMemory.PutString(bp, pos, ev, ev.Length);
+                Buffer.CopyString(ev, 0, buf, pos, ev.Length);
                 pos = pos + ev.Length;
             }
         }
-        return NativeMemory.GetString(bp, 0, totalLen);
+        return Buffer.GetString(buf, 0, totalLen);
     }
 
     // 规范化请求（单次精确 byte[] 拷贝，消除 10 次中间字符串分配）。
@@ -108,20 +106,19 @@ public class S3Signer {
         string ph = payloadHash == null ? "" : payloadHash;
         int total = m.Length + u.Length + q.Length + ch.Length + sh.Length + ph.Length + 5;
         byte[] buf = new byte[total];
-        nint bp = (nint)buf;
         int pos = 0;
-        if (m.Length > 0) { NativeMemory.PutString(bp, pos, m, m.Length); pos = pos + m.Length; }
+        if (m.Length > 0) { Buffer.CopyString(m, 0, buf, pos, m.Length); pos = pos + m.Length; }
         buf[pos] = 10; pos = pos + 1;
-        if (u.Length > 0) { NativeMemory.PutString(bp, pos, u, u.Length); pos = pos + u.Length; }
+        if (u.Length > 0) { Buffer.CopyString(u, 0, buf, pos, u.Length); pos = pos + u.Length; }
         buf[pos] = 10; pos = pos + 1;
-        if (q.Length > 0) { NativeMemory.PutString(bp, pos, q, q.Length); pos = pos + q.Length; }
+        if (q.Length > 0) { Buffer.CopyString(q, 0, buf, pos, q.Length); pos = pos + q.Length; }
         buf[pos] = 10; pos = pos + 1;
-        if (ch.Length > 0) { NativeMemory.PutString(bp, pos, ch, ch.Length); pos = pos + ch.Length; }
+        if (ch.Length > 0) { Buffer.CopyString(ch, 0, buf, pos, ch.Length); pos = pos + ch.Length; }
         buf[pos] = 10; pos = pos + 1;
-        if (sh.Length > 0) { NativeMemory.PutString(bp, pos, sh, sh.Length); pos = pos + sh.Length; }
+        if (sh.Length > 0) { Buffer.CopyString(sh, 0, buf, pos, sh.Length); pos = pos + sh.Length; }
         buf[pos] = 10; pos = pos + 1;
-        if (ph.Length > 0) { NativeMemory.PutString(bp, pos, ph, ph.Length); }
-        return NativeMemory.GetString(bp, 0, total);
+        if (ph.Length > 0) { Buffer.CopyString(ph, 0, buf, pos, ph.Length); }
+        return Buffer.GetString(buf, 0, total);
     }
 
     // 待签串：算法 + 时间 + 范围 + 规范化请求的 SHA-256。
@@ -131,15 +128,14 @@ public class S3Signer {
         string hash = OssSigner.Sha256Hex(canonicalRequest);
         int total = 17 + d.Length + 1 + sc.Length + 1 + hash.Length;
         byte[] buf = new byte[total];
-        nint bp = (nint)buf;
-        NativeMemory.PutString(bp, 0, "AWS4-HMAC-SHA256\n", 17);
+        Buffer.CopyString("AWS4-HMAC-SHA256\n", 0, buf, 0, 17);
         int pos = 17;
-        if (d.Length > 0) { NativeMemory.PutString(bp, pos, d, d.Length); pos = pos + d.Length; }
+        if (d.Length > 0) { Buffer.CopyString(d, 0, buf, pos, d.Length); pos = pos + d.Length; }
         buf[pos] = 10; pos = pos + 1;
-        if (sc.Length > 0) { NativeMemory.PutString(bp, pos, sc, sc.Length); pos = pos + sc.Length; }
+        if (sc.Length > 0) { Buffer.CopyString(sc, 0, buf, pos, sc.Length); pos = pos + sc.Length; }
         buf[pos] = 10; pos = pos + 1;
-        if (hash.Length > 0) { NativeMemory.PutString(bp, pos, hash, hash.Length); }
-        return NativeMemory.GetString(bp, 0, total);
+        if (hash.Length > 0) { Buffer.CopyString(hash, 0, buf, pos, hash.Length); }
+        return Buffer.GetString(buf, 0, total);
     }
 
     // 派生签名密钥：HMAC 链（日期 -> 区域 -> 服务 -> aws4_request）。
@@ -175,16 +171,15 @@ public class S3Signer {
         }
         int total = 28 + ak.Length + 1 + sc.Length + 16 + sh.Length + 12 + sig.Length;
         byte[] buf = new byte[total];
-        nint bp = (nint)buf;
-        NativeMemory.PutString(bp, 0, "AWS4-HMAC-SHA256 Credential=", 28);
+        Buffer.CopyString("AWS4-HMAC-SHA256 Credential=", 0, buf, 0, 28);
         int pos = 28;
-        if (ak.Length > 0) { NativeMemory.PutString(bp, pos, ak, ak.Length); pos = pos + ak.Length; }
+        if (ak.Length > 0) { Buffer.CopyString(ak, 0, buf, pos, ak.Length); pos = pos + ak.Length; }
         buf[pos] = 47; pos = pos + 1;
-        if (sc.Length > 0) { NativeMemory.PutString(bp, pos, sc, sc.Length); pos = pos + sc.Length; }
-        NativeMemory.PutString(bp, pos, ", SignedHeaders=", 16); pos = pos + 16;
-        if (sh.Length > 0) { NativeMemory.PutString(bp, pos, sh, sh.Length); pos = pos + sh.Length; }
-        NativeMemory.PutString(bp, pos, ", Signature=", 12); pos = pos + 12;
-        if (sig.Length > 0) { NativeMemory.PutString(bp, pos, sig, sig.Length); }
-        return NativeMemory.GetString(bp, 0, total);
+        if (sc.Length > 0) { Buffer.CopyString(sc, 0, buf, pos, sc.Length); pos = pos + sc.Length; }
+        Buffer.CopyString(", SignedHeaders=", 0, buf, pos, 16); pos = pos + 16;
+        if (sh.Length > 0) { Buffer.CopyString(sh, 0, buf, pos, sh.Length); pos = pos + sh.Length; }
+        Buffer.CopyString(", Signature=", 0, buf, pos, 12); pos = pos + 12;
+        if (sig.Length > 0) { Buffer.CopyString(sig, 0, buf, pos, sig.Length); }
+        return Buffer.GetString(buf, 0, total);
     }
 }
