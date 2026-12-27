@@ -1,4 +1,5 @@
 using System;
+using System.Interop;
 using Zan.Net.Http;
 
 namespace Zan.Oss;
@@ -71,25 +72,37 @@ public class OssResult {
     public static string HeaderOf(List<string> headers, string name) {
         if (headers == null || name == null) { return ""; }
         int wantLen = name.Length;
-        for (int i = 0; i < headers.Count; i = i + 1) {
+        if (wantLen == 0) { return ""; }
+        nint np = (nint)name;
+        int count = headers.Count;
+        for (int i = 0; i < count; i = i + 1) {
             string h = headers[i];
             if (h == null) { continue; }
-            int colon = h.IndexOf(":");
+            int hlen = h.Length;
+            nint hp = (nint)h;
+            int colon = NativeMemory.IndexOf(hp, hlen, (byte)58);
             if (colon <= 0) { continue; }
             int l = 0;
             int r = colon;
-            while (l < r && (h[l] & 255) <= 32) { l = l + 1; }
-            while (r > l && (h[r - 1] & 255) <= 32) { r = r - 1; }
+            while (l < r && (int)NativeMemory.ReadUnaligned<byte>(hp + (nint)l) <= 32) { l = l + 1; }
+            while (r > l && (int)NativeMemory.ReadUnaligned<byte>(hp + (nint)(r - 1)) <= 32) { r = r - 1; }
             if (r - l != wantLen) { continue; }
             bool match = true;
             for (int k = 0; k < wantLen; k = k + 1) {
-                int a = h[l + k] & 255;
-                int b = name[k] & 255;
+                int a = (int)NativeMemory.ReadUnaligned<byte>(hp + (nint)(l + k));
+                int b = (int)NativeMemory.ReadUnaligned<byte>(np + (nint)k);
                 if (a >= 65 && a <= 90) { a = a + 32; }
                 if (b >= 65 && b <= 90) { b = b + 32; }
                 if (a != b) { match = false; break; }
             }
-            if (match) { return h.Substring(colon + 1).Trim(); }
+            if (match) {
+                int vl = colon + 1;
+                int vr = hlen;
+                while (vl < vr && (int)NativeMemory.ReadUnaligned<byte>(hp + (nint)vl) <= 32) { vl = vl + 1; }
+                while (vr > vl && (int)NativeMemory.ReadUnaligned<byte>(hp + (nint)(vr - 1)) <= 32) { vr = vr - 1; }
+                if (vr <= vl) { return ""; }
+                return NativeMemory.GetString(hp, vl, vr - vl);
+            }
         }
         return "";
     }

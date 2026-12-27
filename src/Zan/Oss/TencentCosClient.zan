@@ -5,7 +5,20 @@ namespace Zan.Oss;
 
 // 腾讯云 COS 客户端（XML API 签名，q-sign-algorithm=sha1）。
 public class TencentCosClient : OssClient {
+    private object signCacheLock;
+    private long cachedNowSec;
+    private string cachedSecret;
+    private string cachedKeyTime;
+    private string cachedSignKey;
+    private string cachedGmtDate;
+
     public TencentCosClient(OssConfig cfg) : base(cfg) {
+        this.signCacheLock = new object();
+        this.cachedNowSec = -1L;
+        this.cachedSecret = "";
+        this.cachedKeyTime = "";
+        this.cachedSignKey = "";
+        this.cachedGmtDate = "";
         // 端点留空时按 桶名.cos.区域.myqcloud.com 推导；{bucket} 占位由基类解析替换。
         if (this.config.endpoint == null || this.config.endpoint.Length == 0) {
             if (OssConfig.IsSafeHostText(this.config.bucket) && OssConfig.IsSafeHostText(this.config.region)) {
@@ -52,11 +65,38 @@ public class TencentCosClient : OssClient {
             || OssClient.ContainsCrLf(this.config.accessKey)) {
             return;
         }
-        string keyTime = TencentCosSigner.KeyTime(now, 900);
-        string auth = TencentCosSigner.AuthorizationWithQuery(this.config.accessKey, this.config.secretKey,
+        string secret = this.config.secretKey;
+        string keyTime = "";
+        string signKey = "";
+        string gmtDate = "";
+        bool hit = false;
+        lock (this.signCacheLock) {
+            if (this.cachedNowSec == now && this.cachedSecret == secret && this.cachedSignKey.Length > 0) {
+                keyTime = this.cachedKeyTime;
+                signKey = this.cachedSignKey;
+                gmtDate = this.cachedGmtDate;
+                hit = true;
+            }
+        }
+        if (!hit) {
+            keyTime = TencentCosSigner.KeyTime(now, 900);
+            byte[] signKeyRaw = OssSigner.HmacSha1(secret, keyTime);
+            signKey = signKeyRaw != null ? OssSigner.Hex(signKeyRaw) : "";
+            gmtDate = OssSigner.GmtDate(now);
+            if (signKey.Length > 0) {
+                lock (this.signCacheLock) {
+                    this.cachedNowSec = now;
+                    this.cachedSecret = secret;
+                    this.cachedKeyTime = keyTime;
+                    this.cachedSignKey = signKey;
+                    this.cachedGmtDate = gmtDate;
+                }
+            }
+        }
+        string auth = TencentCosSigner.AuthorizationWithSignKey(this.config.accessKey, signKey,
             method, this.SignPath(key), queryPairs, keyTime);
         if (auth.Length == 0) { return; }
-        http.SetHeader("Date", OssSigner.GmtDate(now));
+        http.SetHeader("Date", gmtDate);
         http.SetHeader("Authorization", auth);
     }
 
@@ -67,7 +107,7 @@ public class TencentCosClient : OssClient {
             || OssClient.ContainsCrLf(this.config.accessKey)) {
             return "";
         }
-        long now = DateTime.UtcNow().ToUnixSeconds();
+        long now = DateTime.GetCurrentUnixMilliseconds() / 1000L;
         long clamped = expiresSeconds <= 0 ? 900L : (expiresSeconds > 604800L ? 604800L : expiresSeconds);
         int exp = (int)clamped;
         string keyTime = TencentCosSigner.KeyTime(now, exp);

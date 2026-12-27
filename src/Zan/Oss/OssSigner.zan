@@ -1,4 +1,5 @@
 using System;
+using System.Interop;
 using Zan.Security.Cryptography;
 using System.Text;
 
@@ -10,6 +11,7 @@ namespace Zan.Oss;
 public class OssSigner {
     private static const string DAY_NAMES = "SunMonTueWedThuFriSat";
     private static const string MONTH_NAMES = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    internal static const string EMPTY_SHA256_HEX = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
     // RFC 3986 字符分类（纯寄存器判断，零静态堆表与并发初始化竞态）：
     // 1 = 非保留字符 (A-Z a-z 0-9 - _ . ~)，2 = '/'，0 = 需百分号编码。
@@ -30,72 +32,76 @@ public class OssSigner {
     internal static string Rfc3986Slice(string s, int start, int end, bool keepSlash) {
         int len = end - start;
         if (len <= 0) { return ""; }
+        nint sp = (nint)s;
         int escCount = 0;
         for (int i = start; i < end; i = i + 1) {
-            int cls = OssSigner.Rfc3986Class(s[i] & 255);
+            int cls = OssSigner.Rfc3986Class((int)NativeMemory.ReadUnaligned<byte>(sp + (nint)i));
             if (cls == 0 || (!keepSlash && cls == 2)) {
                 escCount = escCount + 1;
             }
         }
         if (escCount == 0) {
             if (start == 0 && end == s.Length) { return s; }
-            return s.Substring(start, len);
+            return NativeMemory.GetString(sp, start, len);
         }
         int outLen = len + escCount * 2;
         byte[] buf = new byte[outLen];
+        nint dp = (nint)buf;
         int di = 0;
         for (int i = start; i < end; i = i + 1) {
-            int c = s[i] & 255;
+            int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)i);
             int cls = OssSigner.Rfc3986Class(c);
             if (cls == 1 || (keepSlash && cls == 2)) {
-                buf[di] = (byte)c;
+                NativeMemory.WriteUnaligned<byte>(dp + (nint)di, (byte)c);
                 di = di + 1;
             } else {
                 int h = (c >> 4) & 15;
                 int l = c & 15;
-                buf[di] = 37;  // '%'
-                buf[di + 1] = (byte)(h < 10 ? h + 48 : h + 55);
-                buf[di + 2] = (byte)(l < 10 ? l + 48 : l + 55);
+                NativeMemory.WriteUnaligned<byte>(dp + (nint)di, (byte)37);  // '%'
+                NativeMemory.WriteUnaligned<byte>(dp + (nint)(di + 1), (byte)(h < 10 ? h + 48 : h + 55));
+                NativeMemory.WriteUnaligned<byte>(dp + (nint)(di + 2), (byte)(l < 10 ? l + 48 : l + 55));
                 di = di + 3;
             }
         }
-        return Buffer.GetString(buf, 0, outLen);
+        return NativeMemory.GetString(dp, 0, outLen);
     }
 
     // 单遍规范化 S3 URI：若不以 '/' 开头则补前导 '/'，保留 '/' 其余按 RFC 3986 编码。
     internal static string Rfc3986CanonicalUri(string path) {
         if (path == null || path.Length == 0) { return "/"; }
         int len = path.Length;
-        int needLead = (path[0] & 255) == 47 ? 0 : 1;
+        nint sp = (nint)path;
+        int needLead = (int)NativeMemory.ReadUnaligned<byte>(sp) == 47 ? 0 : 1;
         int escCount = 0;
         for (int i = 0; i < len; i = i + 1) {
-            if (OssSigner.Rfc3986Class(path[i] & 255) == 0) {
+            if (OssSigner.Rfc3986Class((int)NativeMemory.ReadUnaligned<byte>(sp + (nint)i)) == 0) {
                 escCount = escCount + 1;
             }
         }
         if (needLead == 0 && escCount == 0) { return path; }
         int outLen = needLead + len + escCount * 2;
         byte[] buf = new byte[outLen];
+        nint dp = (nint)buf;
         int di = 0;
         if (needLead == 1) {
-            buf[0] = 47;
+            NativeMemory.WriteUnaligned<byte>(dp, (byte)47);
             di = 1;
         }
         for (int i = 0; i < len; i = i + 1) {
-            int c = path[i] & 255;
+            int c = (int)NativeMemory.ReadUnaligned<byte>(sp + (nint)i);
             if (OssSigner.Rfc3986Class(c) != 0) {
-                buf[di] = (byte)c;
+                NativeMemory.WriteUnaligned<byte>(dp + (nint)di, (byte)c);
                 di = di + 1;
             } else {
                 int h = (c >> 4) & 15;
                 int l = c & 15;
-                buf[di] = 37;
-                buf[di + 1] = (byte)(h < 10 ? h + 48 : h + 55);
-                buf[di + 2] = (byte)(l < 10 ? l + 48 : l + 55);
+                NativeMemory.WriteUnaligned<byte>(dp + (nint)di, (byte)37);
+                NativeMemory.WriteUnaligned<byte>(dp + (nint)(di + 1), (byte)(h < 10 ? h + 48 : h + 55));
+                NativeMemory.WriteUnaligned<byte>(dp + (nint)(di + 2), (byte)(l < 10 ? l + 48 : l + 55));
                 di = di + 3;
             }
         }
-        return Buffer.GetString(buf, 0, outLen);
+        return NativeMemory.GetString(dp, 0, outLen);
     }
 
     /// <summary>单字节转两位大写十六进制（寄存器无分支算术直出）。</summary>
@@ -143,6 +149,7 @@ public class OssSigner {
     /// <summary>SHA-256 摘要的小写十六进制（32 字节 → 64 字符）。</summary>
     public static string Sha256Hex(string data) {
         if (data == null) { return ""; }
+        if (data.Length == 0) { return OssSigner.EMPTY_SHA256_HEX; }
         byte[] h = Sha256.Hash(data, data.Length);
         if (h == null) { return ""; }
         return Hex.Encode(h, 32);
@@ -151,7 +158,7 @@ public class OssSigner {
     /// <summary>直接对 byte[] 计算 SHA-256 小写十六进制（零整块转 string 拷贝）。</summary>
     public static string Sha256HexBytes(byte[] data) {
         if (data == null || data.Length == 0) {
-            return OssSigner.Sha256Hex("");
+            return OssSigner.EMPTY_SHA256_HEX;
         }
         byte[]? hw = Buffer.Sha256Hardware(data, 0, data.Length);
         if (hw != null) { return Hex.Encode(hw, 32); }
@@ -307,6 +314,43 @@ public class OssSigner {
         }
         return Convert.ToString(year) + OssSigner.Pad2(month)
             + OssSigner.Pad2(day);
+    }
+
+    /// <summary>单次历算同时生成 AMZ 完整时间戳（16B）与日期前缀（8B），避免调用方重复计算。</summary>
+    internal static string AmzDatePair(long unixSeconds, out string dateOnly) {
+        int days = (int)OssSigner.FloorDivL(unixSeconds, 86400);
+        int sod = (int)(unixSeconds - (long)days * 86400);
+        int hour = sod / 3600;
+        int minute = (sod / 60) - hour * 60;
+        int second = sod - hour * 3600 - minute * 60;
+
+        int z = days + 719468;
+        int era = OssSigner.FloorDiv(z, 146097);
+        int doe = z - era * 146097;
+        int yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        int year = yoe + era * 400;
+        int doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        int mp = (5 * doy + 2) / 153;
+        int day = doy - (153 * mp + 2) / 5 + 1;
+        int month = mp < 10 ? mp + 3 : mp - 9;
+        if (month <= 2) { year = year + 1; }
+
+        if (year >= 1000 && year <= 9999) {
+            byte[] buf = new byte[16];
+            OssSigner.Write4(buf, 0, year);
+            OssSigner.Write2(buf, 4, month);
+            OssSigner.Write2(buf, 6, day);
+            buf[8] = 84;  // 'T'
+            OssSigner.Write2(buf, 9, hour);
+            OssSigner.Write2(buf, 11, minute);
+            OssSigner.Write2(buf, 13, second);
+            buf[15] = 90;  // 'Z'
+            dateOnly = Buffer.GetString(buf, 0, 8);
+            return Buffer.GetString(buf, 0, 16);
+        }
+        dateOnly = Convert.ToString(year) + OssSigner.Pad2(month) + OssSigner.Pad2(day);
+        return dateOnly + "T" + OssSigner.Pad2(hour) + OssSigner.Pad2(minute)
+            + OssSigner.Pad2(second) + "Z";
     }
 
     /// <summary>补零到两位。</summary>

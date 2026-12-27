@@ -50,35 +50,57 @@ public class AliyunOssClient : OssClient {
         }
         string date = OssSigner.GmtDate(now);
         http.SetHeader("Date", date);
-        string resource = "/" + this.config.bucket + "/" + (key == null ? "" : key);
-        if (queryPairs != null && queryPairs.Count > 0) {
-            List<string> sorted = new List<string>();
-            for (int i = 0; i < queryPairs.Count; i = i + 1) {
-                if (queryPairs[i] != null && queryPairs[i].Length > 0) {
-                    if (OssClient.ContainsCrLf(queryPairs[i])) {
-                        throw new ArgumentException("AliyunOssClient.SignRequestWithQuery: CR/LF in query parameter");
-                    }
-                    sorted.Add(queryPairs[i]);
+        if (queryPairs == null || queryPairs.Count == 0) {
+            string auth = AliyunOssSigner.Authorization(this.config.accessKey, this.config.secretKey,
+                method, contentType, date, this.config.bucket, key);
+            http.SetHeader("Authorization", auth);
+            return;
+        }
+        List<string> sorted = new List<string>();
+        sorted.Reserve(queryPairs.Count);
+        for (int i = 0; i < queryPairs.Count; i = i + 1) {
+            string qp = queryPairs[i];
+            if (qp != null && qp.Length > 0) {
+                if (OssClient.ContainsCrLf(qp)) {
+                    throw new ArgumentException("AliyunOssClient.SignRequestWithQuery: CR/LF in query parameter");
                 }
-            }
-            for (int i = 1; i < sorted.Count; i = i + 1) {
-                string cur = sorted[i];
-                int j = i - 1;
-                while (j >= 0 && AliyunOssClient.CompareAscii(sorted[j], cur) > 0) {
-                    sorted[j + 1] = sorted[j];
-                    j = j - 1;
-                }
-                sorted[j + 1] = cur;
-            }
-            if (sorted.Count > 0) {
-                StringBuilder qsb = new StringBuilder();
-                for (int i = 0; i < sorted.Count; i = i + 1) {
-                    if (i > 0) { qsb.Append("&"); }
-                    qsb.Append(sorted[i]);
-                }
-                resource = resource + "?" + qsb.ToString();
+                sorted.Add(qp);
             }
         }
+        if (sorted.Count == 0) {
+            string auth = AliyunOssSigner.Authorization(this.config.accessKey, this.config.secretKey,
+                method, contentType, date, this.config.bucket, key);
+            http.SetHeader("Authorization", auth);
+            return;
+        }
+        for (int i = 1; i < sorted.Count; i = i + 1) {
+            string cur = sorted[i];
+            int j = i - 1;
+            while (j >= 0 && String.CompareOrdinal(sorted[j], cur) > 0) {
+                sorted[j + 1] = sorted[j];
+                j = j - 1;
+            }
+            sorted[j + 1] = cur;
+        }
+        string b = this.config.bucket == null ? "" : this.config.bucket;
+        string k = key == null ? "" : key;
+        int qLen = sorted.Count - 1;
+        for (int i = 0; i < sorted.Count; i = i + 1) { qLen = qLen + sorted[i].Length; }
+        int resLen = 1 + b.Length + 1 + k.Length + 1 + qLen;
+        byte[] rbuf = new byte[resLen];
+        int pos = 0;
+        rbuf[0] = 47; pos = 1;
+        if (b.Length > 0) { Buffer.CopyString(b, 0, rbuf, pos, b.Length); pos = pos + b.Length; }
+        rbuf[pos] = 47; pos = pos + 1;
+        if (k.Length > 0) { Buffer.CopyString(k, 0, rbuf, pos, k.Length); pos = pos + k.Length; }
+        rbuf[pos] = 63; pos = pos + 1;
+        for (int i = 0; i < sorted.Count; i = i + 1) {
+            if (i > 0) { rbuf[pos] = 38; pos = pos + 1; }
+            string sq = sorted[i];
+            Buffer.CopyString(sq, 0, rbuf, pos, sq.Length);
+            pos = pos + sq.Length;
+        }
+        string resource = Buffer.GetString(rbuf, 0, resLen);
         string sts = AliyunOssSigner.StringToSign(method, "", contentType, date, resource);
         string sig = AliyunOssSigner.Sign(this.config.secretKey, sts);
         http.SetHeader("Authorization", "OSS " + this.config.accessKey + ":" + sig);

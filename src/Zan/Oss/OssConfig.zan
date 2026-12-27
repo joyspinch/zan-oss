@@ -1,4 +1,5 @@
 using System;
+using System.Interop;
 using Zan.Net;
 
 namespace Zan.Oss;
@@ -288,51 +289,52 @@ public class OssConfig {
         return Buffer.GetString(buf, 0, total);
     }
 
-    // 生成对象键：basePath 前缀 + 相对键（单次扫描去除两侧多余空白与斜杠，零中间子串分配）。
+    // 生成对象键：basePath 前缀 + 相对键（直接指针扫描去除两侧空白与斜杠，零 Span 与中间子串分配）。
     public string ObjectKey(string key) {
         string rawBase = this.basePath;
         int pStart = 0;
         int pEnd = rawBase == null ? 0 : rawBase.Length;
         if (pEnd > 0) {
-            Span<byte> bpSpan = new Span<byte>((nint)rawBase, pEnd);
+            nint bp = (nint)rawBase;
             while (pStart < pEnd) {
-                int c = (int)bpSpan[pStart];
+                int c = (int)NativeMemory.ReadUnaligned<byte>(bp + (nint)pStart);
                 if (c != 32 && (c < 9 || c > 13)) { break; }
                 pStart = pStart + 1;
             }
             while (pEnd > pStart) {
-                int c = (int)bpSpan[pEnd - 1];
+                int c = (int)NativeMemory.ReadUnaligned<byte>(bp + (nint)(pEnd - 1));
                 if (c != 32 && (c < 9 || c > 13)) { break; }
                 pEnd = pEnd - 1;
             }
-            while (pStart < pEnd && bpSpan[pStart] == 47) { pStart = pStart + 1; }
-            while (pEnd > pStart && bpSpan[pEnd - 1] == 47) { pEnd = pEnd - 1; }
+            while (pStart < pEnd && (int)NativeMemory.ReadUnaligned<byte>(bp + (nint)pStart) == 47) { pStart = pStart + 1; }
+            while (pEnd > pStart && (int)NativeMemory.ReadUnaligned<byte>(bp + (nint)(pEnd - 1)) == 47) { pEnd = pEnd - 1; }
         }
 
         string rawKey = key == null ? "" : key;
         int kStart = 0;
         int kLen = rawKey.Length;
         if (kLen > 0) {
-            Span<byte> kpSpan = new Span<byte>((nint)rawKey, kLen);
-            while (kStart < kLen && kpSpan[kStart] == 47) { kStart = kStart + 1; }
+            nint kp = (nint)rawKey;
+            while (kStart < kLen && (int)NativeMemory.ReadUnaligned<byte>(kp + (nint)kStart) == 47) { kStart = kStart + 1; }
         }
 
         int pLen = pEnd - pStart;
         int kTail = kLen - kStart;
         if (pLen == 0) {
             if (kTail == 0) { return ""; }
-            return kStart == 0 ? rawKey : rawKey.Substring(kStart, kTail);
+            return kStart == 0 ? rawKey : NativeMemory.GetString((nint)rawKey, kStart, kTail);
         }
         if (kTail == 0) {
             return (pStart == 0 && pEnd == rawBase.Length)
                 ? rawBase
-                : rawBase.Substring(pStart, pLen);
+                : NativeMemory.GetString((nint)rawBase, pStart, pLen);
         }
         int total = pLen + 1 + kTail;
         byte[] buf = new byte[total];
-        Buffer.CopyString(rawBase, pStart, buf, 0, pLen);
-        buf[pLen] = 47;
-        Buffer.CopyString(rawKey, kStart, buf, pLen + 1, kTail);
-        return Buffer.GetString(buf, 0, total);
+        nint dp = (nint)buf;
+        NativeMemory.Copy(dp, (nint)rawBase + (nint)pStart, pLen);
+        NativeMemory.WriteUnaligned<byte>(dp + (nint)pLen, (byte)47);
+        NativeMemory.Copy(dp + (nint)(pLen + 1), (nint)rawKey + (nint)kStart, kTail);
+        return NativeMemory.GetString(dp, 0, total);
     }
 }

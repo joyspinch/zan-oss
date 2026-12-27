@@ -246,6 +246,25 @@ public class TencentCosSigner {
         return TencentCosSigner.FormatAuth(ak, kt, upl, sig);
     }
 
+    /// <summary>复用已派生的 signKey（Hex(HMAC-SHA1(secretKey, keyTime))）生成 Authorization 头，避免同秒内重复派生。</summary>
+    internal static string AuthorizationWithSignKey(string accessKey, string signKey, string verb,
+                                                    string key, List<string> queryPairs, string keyTime) {
+        string ak = accessKey == null ? "" : accessKey;
+        string kt = keyTime == null ? "" : keyTime;
+        if (TencentCosSigner.HasUnsafeAuthToken(ak) || TencentCosSigner.HasUnsafeAuthToken(kt)) {
+            return "";
+        }
+        if (signKey == null || signKey.Length == 0) { return ""; }
+        string urlParamList = "";
+        string httpString = TencentCosSigner.HttpStringWithQuery(verb, key, queryPairs, out urlParamList);
+        string sts = TencentCosSigner.StringToSign(kt, httpString);
+        byte[] sigRaw = OssSigner.HmacSha1(signKey, sts);
+        if (sigRaw == null) { return ""; }
+        string sig = OssSigner.Hex(sigRaw);
+        string upl = urlParamList == null ? "" : urlParamList;
+        return TencentCosSigner.FormatAuth(ak, kt, upl, sig);
+    }
+
     private static string FormatAuth(string ak, string kt, string upl, string sig) {
         int akl = ak.Length;
         int ktl = kt.Length;
@@ -267,6 +286,32 @@ public class TencentCosSigner {
         return Buffer.GetString(buf, 0, total);
     }
 
+    private static int WriteLongAscii(byte[] buf, int pos, long val) {
+        if (val == 0L) {
+            buf[pos] = 48;
+            return pos + 1;
+        }
+        if (val < 0L) {
+            string s = Convert.ToString(val);
+            Buffer.CopyString(s, 0, buf, pos, s.Length);
+            return pos + s.Length;
+        }
+        byte[] tmp = new byte[20];
+        int n = 0;
+        long v = val;
+        while (v > 0L) {
+            long q = v / 10L;
+            tmp[n] = (byte)(48 + (int)(v - q * 10L));
+            n = n + 1;
+            v = q;
+        }
+        for (int i = n - 1; i >= 0; i = i - 1) {
+            buf[pos] = tmp[i];
+            pos = pos + 1;
+        }
+        return pos;
+    }
+
     /// <summary>签名有效期窗口（秒）：返回 "起始;结束"。</summary>
     public static string KeyTime(long nowSeconds, int expireSeconds) {
         if (expireSeconds <= 0) { expireSeconds = 900; }
@@ -274,11 +319,11 @@ public class TencentCosSigner {
         long endSeconds = nowSeconds > (9223372036854775807L - exp)
             ? 9223372036854775807L
             : (nowSeconds + exp);
-        StringBuilder sb = new StringBuilder(24);
-        sb.Append(nowSeconds);
-        sb.Append(";");
-        sb.Append(endSeconds);
-        return sb.ToString();
+        byte[] buf = new byte[44];
+        int p = TencentCosSigner.WriteLongAscii(buf, 0, nowSeconds);
+        buf[p] = 59; // ';'
+        p = TencentCosSigner.WriteLongAscii(buf, p + 1, endSeconds);
+        return Buffer.GetString(buf, 0, p);
     }
 
     static byte[] Sha1Hash(string data) {
