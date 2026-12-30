@@ -98,7 +98,7 @@ public class TencentCosSigner {
     }
 
     /// <summary>带查询参数的 HttpString（按 COS 规范对参数名小写并按字典序排列）。</summary>
-    public static string HttpStringWithQuery(string verb, string key, List<string> queryPairs,
+    public static string HttpStringWithQuery(string verb, string key, List<string>? queryPairs,
                                              out string urlParamList) {
         urlParamList = "";
         if (queryPairs == null || queryPairs.Count == 0) {
@@ -190,7 +190,7 @@ public class TencentCosSigner {
 
     /// <summary>待签串：sha1\nkeyTime\nHex(SHA1(HttpString))\n。</summary>
     public static string StringToSign(string keyTime, string httpString) {
-        byte[] h = Sha1Hash(httpString);
+        byte[]? h = Sha1Hash(httpString);
         string kt = keyTime == null ? "" : keyTime;
         string hx = OssSigner.Hex(h);
         int ktl = kt.Length;
@@ -207,11 +207,11 @@ public class TencentCosSigner {
 
     /// <summary>签名字符串：Hex(HMAC-SHA1(Hex(HMAC-SHA1(密钥, keyTime)), 待签串))。</summary>
     public static string Sign(string secretKey, string keyTime, string httpString) {
-        byte[] signKeyRaw = OssSigner.HmacSha1(secretKey, keyTime);
+        byte[]? signKeyRaw = OssSigner.HmacSha1(secretKey, keyTime);
         if (signKeyRaw == null) { return ""; }
         string signKey = OssSigner.Hex(signKeyRaw);
         string sts = TencentCosSigner.StringToSign(keyTime, httpString);
-        byte[] sig = OssSigner.HmacSha1(signKey, sts);
+        byte[]? sig = OssSigner.HmacSha1(signKey, sts);
         if (sig == null) { return ""; }
         return OssSigner.Hex(sig);
     }
@@ -233,7 +233,7 @@ public class TencentCosSigner {
 
     /// <summary>带查询参数的 Authorization 头值（用于分块上传等带 query 请求）。</summary>
     public static string AuthorizationWithQuery(string accessKey, string secretKey, string verb,
-                                                string key, List<string> queryPairs, string keyTime) {
+                                                string key, List<string>? queryPairs, string keyTime) {
         string ak = accessKey == null ? "" : accessKey;
         string kt = keyTime == null ? "" : keyTime;
         if (TencentCosSigner.HasUnsafeAuthToken(ak) || TencentCosSigner.HasUnsafeAuthToken(kt)) {
@@ -248,7 +248,7 @@ public class TencentCosSigner {
 
     /// <summary>复用已派生的 signKey（Hex(HMAC-SHA1(secretKey, keyTime))）生成 Authorization 头，避免同秒内重复派生。</summary>
     internal static string AuthorizationWithSignKey(string accessKey, string signKey, string verb,
-                                                    string key, List<string> queryPairs, string keyTime) {
+                                                    string key, List<string>? queryPairs, string keyTime) {
         string ak = accessKey == null ? "" : accessKey;
         string kt = keyTime == null ? "" : keyTime;
         if (TencentCosSigner.HasUnsafeAuthToken(ak) || TencentCosSigner.HasUnsafeAuthToken(kt)) {
@@ -258,7 +258,7 @@ public class TencentCosSigner {
         string urlParamList = "";
         string httpString = TencentCosSigner.HttpStringWithQuery(verb, key, queryPairs, out urlParamList);
         string sts = TencentCosSigner.StringToSign(kt, httpString);
-        byte[] sigRaw = OssSigner.HmacSha1(signKey, sts);
+        byte[]? sigRaw = OssSigner.HmacSha1(signKey, sts);
         if (sigRaw == null) { return ""; }
         string sig = OssSigner.Hex(sigRaw);
         string upl = urlParamList == null ? "" : urlParamList;
@@ -326,7 +326,7 @@ public class TencentCosSigner {
         return Buffer.GetString(buf, 0, p);
     }
 
-    static byte[] Sha1Hash(string data) {
+    static byte[]? Sha1Hash(string data) {
         if (data == null) { return null; }
         return Sha1.Hash(data, data.Length);
     }

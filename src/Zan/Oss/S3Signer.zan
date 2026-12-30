@@ -28,7 +28,7 @@ public class S3Signer {
     }
 
     // 规范化查询串：切片直接编码（零原串 Substring）+ String.CompareOrdinal 排序 + 单次精确 byte[] 拼装。
-    public static string CanonicalQuery(List<string> pairs) {
+    public static string? CanonicalQuery(List<string>? pairs) {
         if (pairs == null || pairs.Count == 0) { return ""; }
         int pc = pairs.Count;
         string[] encNames = new string[pc];
@@ -95,7 +95,7 @@ public class S3Signer {
     }
 
     // 规范化请求（单次精确 byte[] 拷贝，消除 10 次中间字符串分配）。
-    public static string CanonicalRequest(string method, string uri, string query,
+    public static string? CanonicalRequest(string method, string uri, string? query,
                                           string canonicalHeaders, string signedHeaders,
                                           string payloadHash) {
         string m = method == null ? "" : method;
@@ -122,7 +122,7 @@ public class S3Signer {
     }
 
     // 待签串：算法 + 时间 + 范围 + 规范化请求的 SHA-256。
-    public static string StringToSign(string amzDate, string scope, string canonicalRequest) {
+    public static string? StringToSign(string amzDate, string scope, string? canonicalRequest) {
         string d = amzDate == null ? "" : amzDate;
         string sc = scope == null ? "" : scope;
         string hash = OssSigner.Sha256Hex(canonicalRequest);
@@ -139,21 +139,21 @@ public class S3Signer {
     }
 
     // 派生签名密钥：HMAC 链（日期 -> 区域 -> 服务 -> aws4_request）。
-    public static byte[] SigningKey(string secretKey, string dateOnly, string region, string service) {
+    public static byte[]? SigningKey(string secretKey, string dateOnly, string region, string service) {
         if (secretKey == null || dateOnly == null || region == null || service == null) { return null; }
-        byte[] kDate = OssSigner.HmacSha256("AWS4" + secretKey, dateOnly);
+        byte[]? kDate = OssSigner.HmacSha256("AWS4" + secretKey, dateOnly);
         if (kDate == null) { return null; }
-        byte[] kRegion = OssSigner.HmacSha256Bytes(kDate, region);
+        byte[]? kRegion = OssSigner.HmacSha256Bytes(kDate, region);
         if (kRegion == null) { return null; }
-        byte[] kService = OssSigner.HmacSha256Bytes(kRegion, service);
+        byte[]? kService = OssSigner.HmacSha256Bytes(kRegion, service);
         if (kService == null) { return null; }
         return OssSigner.HmacSha256Bytes(kService, "aws4_request");
     }
 
     // 最终签名（小写十六进制）。
-    public static string Signature(byte[] signingKey, string stringToSign) {
+    public static string Signature(byte[]? signingKey, string? stringToSign) {
         if (signingKey == null || stringToSign == null) { return ""; }
-        byte[] sig = OssSigner.HmacSha256Bytes(signingKey, stringToSign);
+        byte[]? sig = OssSigner.HmacSha256Bytes(signingKey, stringToSign);
         if (sig == null) { return ""; }
         return OssSigner.Hex(sig);
     }
