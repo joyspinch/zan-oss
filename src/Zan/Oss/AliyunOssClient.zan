@@ -1,6 +1,4 @@
 using System;
-using System.Text;
-using Zan.Net.Http;
 
 namespace Zan.Oss;
 
@@ -42,7 +40,7 @@ public class AliyunOssClient : OssClient {
     }
 
     public override void SignRequestWithQuery(HttpClient http, string method, string key,
-                                             List<string> queryPairs, string contentType, byte[] body, long now) {
+                                             List<string>? queryPairs, string contentType, byte[] body, long now) {
         if (http == null) { return; }
         if (!OssClient.IsSafeHttpMethod(method) || OssClient.ContainsCrLf(key)
             || OssClient.ContainsCrLf(contentType) || OssClient.ContainsCrLf(this.config.bucket)) {

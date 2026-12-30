@@ -1,6 +1,4 @@
 using System;
-using System.Interop;
-using Zan.Net.Http;
 
 namespace Zan.Oss;
 
@@ -11,7 +9,7 @@ public class S3Client : OssClient {
     private string cachedSignRegion;
     private string cachedSignSecret;
     private string cachedSignScope;
-    private byte[] cachedSignKey;
+    private byte[]? cachedSignKey;
 
     public S3Client(OssConfig cfg) : base(cfg) {
         this.signingKeyLock = new object();
@@ -26,7 +24,7 @@ public class S3Client : OssClient {
     }
 
     // 线程安全缓存每日 SigV4 派生密钥与 Scope（AWS SigV4 派生密钥 24 小时有效，按日/区域/密钥精确校验失效）。
-    private byte[] GetCachedSigningKey(string dateOnly, out string scope) {
+    private byte[]? GetCachedSigningKey(string dateOnly, out string scope) {
         string region = this.config.region;
         string secret = this.config.secretKey;
         lock (this.signingKeyLock) {
@@ -39,7 +37,7 @@ public class S3Client : OssClient {
             }
         }
         string sc = S3Signer.Scope(dateOnly, region, "s3");
-        byte[] sk = S3Signer.SigningKey(secret, dateOnly, region, "s3");
+        byte[]? sk = S3Signer.SigningKey(secret, dateOnly, region, "s3");
         if (sk != null) {
             lock (this.signingKeyLock) {
                 this.cachedSignDate = dateOnly;
@@ -102,7 +100,7 @@ public class S3Client : OssClient {
     }
 
     public override void SignRequestWithQuery(HttpClient http, string method, string key,
-                                             List<string> queryPairs, string contentType, byte[] body, long now) {
+                                             List<string>? queryPairs, string contentType, byte[] body, long now) {
         if (http == null || !OssClient.IsSafeHttpMethod(method)) { return; }
         if (OssClient.ContainsCrLf(key) || OssClient.ContainsCrLf(this.config.region)
             || OssClient.ContainsCrLf(this.config.bucket) || OssClient.ContainsCrLf(this.config.accessKey)) {
@@ -120,12 +118,12 @@ public class S3Client : OssClient {
         string canonicalHeaders = S3Client.BuildCanonicalHeaders(signedHost, payloadHash, amzDate);
         string signedHeaders = "host;x-amz-content-sha256;x-amz-date";
         string canonicalUri = this.RequestPath(key);
-        string canonicalQuery = S3Signer.CanonicalQuery(queryPairs);
-        string canonicalRequest = S3Signer.CanonicalRequest(method, canonicalUri, canonicalQuery,
+        string? canonicalQuery = S3Signer.CanonicalQuery(queryPairs);
+        string? canonicalRequest = S3Signer.CanonicalRequest(method, canonicalUri, canonicalQuery,
             canonicalHeaders, signedHeaders, payloadHash);
         string scope = "";
-        byte[] signingKey = this.GetCachedSigningKey(dateOnly, out scope);
-        string stringToSign = S3Signer.StringToSign(amzDate, scope, canonicalRequest);
+        byte[]? signingKey = this.GetCachedSigningKey(dateOnly, out scope);
+        string? stringToSign = S3Signer.StringToSign(amzDate, scope, canonicalRequest);
         string signature = S3Signer.Signature(signingKey, stringToSign);
         string auth = S3Signer.Authorization(this.config.accessKey, scope, signedHeaders, signature);
         if (auth.Length == 0) { return; }
@@ -161,7 +159,7 @@ public class S3Client : OssClient {
         string dateOnly = "";
         string amzDate = OssSigner.AmzDatePair(now, out dateOnly);
         string scope = "";
-        byte[] signingKey = this.GetCachedSigningKey(dateOnly, out scope);
+        byte[]? signingKey = this.GetCachedSigningKey(dateOnly, out scope);
         string encCred = OssSigner.Rfc3986(this.config.accessKey + "/" + scope);
         string expStr = Convert.ToString(exp);
         // 5 个 X-Amz-* 参数名天然严格字典序，单次精确分配避免 List+数组+排序开销
@@ -181,10 +179,10 @@ public class S3Client : OssClient {
         string signedHost = this.SignedHost();
         string canonicalUri = this.RequestPath(objKey);
         string canonicalHeaders = "host:" + signedHost + "\n";
-        string canonicalRequest = S3Signer.CanonicalRequest(method, canonicalUri, canonicalQuery,
+        string? canonicalRequest = S3Signer.CanonicalRequest(method, canonicalUri, canonicalQuery,
             canonicalHeaders, "host", "UNSIGNED-PAYLOAD");
-        string stringToSign = S3Signer.StringToSign(amzDate, scope, canonicalRequest);
-        string signature = S3Signer.Signature(signingKey, stringToSign);
+        string? stringToSign = S3Signer.StringToSign(amzDate, scope, canonicalRequest!);
+        string signature = S3Signer.Signature(signingKey!, stringToSign!);
         return this.OriginUrl() + canonicalUri + "?" + canonicalQuery + "&X-Amz-Signature=" + signature;
     }
 

@@ -1,5 +1,4 @@
 using System;
-using Zan.Net.Http;
 
 namespace Zan.Oss;
 
@@ -59,7 +58,7 @@ public class TencentCosClient : OssClient {
     }
 
     public override void SignRequestWithQuery(HttpClient http, string method, string key,
-                                             List<string> queryPairs, string contentType, byte[] body, long now) {
+                                             List<string>? queryPairs, string contentType, byte[] body, long now) {
         if (http == null || !OssClient.IsSafeHttpMethod(method)) { return; }
         if (OssClient.ContainsCrLf(key) || OssClient.ContainsCrLf(this.config.bucket)
             || OssClient.ContainsCrLf(this.config.accessKey)) {
@@ -80,7 +79,7 @@ public class TencentCosClient : OssClient {
         }
         if (!hit) {
             keyTime = TencentCosSigner.KeyTime(now, 900);
-            byte[] signKeyRaw = OssSigner.HmacSha1(secret, keyTime);
+            byte[]? signKeyRaw = OssSigner.HmacSha1(secret, keyTime);
             signKey = signKeyRaw != null ? OssSigner.Hex(signKeyRaw) : "";
             gmtDate = OssSigner.GmtDate(now);
             if (signKey.Length > 0) {

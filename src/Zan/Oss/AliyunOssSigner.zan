@@ -35,7 +35,7 @@ public class AliyunOssSigner {
     // 计算签名（Base64 文本）。
     public static string Sign(string secretKey, string stringToSign) {
         if (secretKey == null || stringToSign == null) { return ""; }
-        byte[] mac = OssSigner.HmacSha1(secretKey, stringToSign);
+        byte[]? mac = OssSigner.HmacSha1(secretKey, stringToSign);
         if (mac == null) { return ""; }
         return OssSigner.Base64(mac);
     }

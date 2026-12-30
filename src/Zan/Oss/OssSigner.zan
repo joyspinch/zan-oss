@@ -1,7 +1,5 @@
 using System;
-using System.Interop;
 using Zan.Security.Cryptography;
-using System.Text;
 
 namespace Zan.Oss;
 
@@ -115,20 +113,20 @@ public class OssSigner {
     }
 
     /// <summary>HMAC-SHA1。</summary>
-    public static byte[] HmacSha1(string key, string msg) {
+    public static byte[]? HmacSha1(string key, string msg) {
         if (key == null || msg == null) { return null; }
         return Hmac.Compute(1, key, key.Length, msg, msg.Length);
     }
 
     /// <summary>HMAC-SHA256。</summary>
-    public static byte[] HmacSha256(string key, string msg) {
+    public static byte[]? HmacSha256(string key, string msg) {
         if (key == null || msg == null) { return null; }
         return Hmac.Compute(0, key, key.Length, msg, msg.Length);
     }
 
     /// <summary>HMAC-SHA256，密钥是二进制（如 S3 派生密钥链的中间结果）。
     /// 密钥按字节原样参与运算，不做字符解释。</summary>
-    public static byte[] HmacSha256Bytes(byte[] key, string msg) {
+    public static byte[]? HmacSha256Bytes(byte[] key, string msg) {
         if (key == null || msg == null) { return null; }
         string k = key.ToStr(0, key.Length);
         return Hmac.Compute(0, k, k.Length, msg, msg.Length);
@@ -141,13 +139,13 @@ public class OssSigner {
     }
 
     /// <summary>小写十六进制。</summary>
-    public static string Hex(byte[] data) {
+    public static string Hex(byte[]? data) {
         if (data == null) { return ""; }
         return Hex.Encode(data, data.Length);
     }
 
     /// <summary>SHA-256 摘要的小写十六进制（32 字节 → 64 字符）。</summary>
-    public static string Sha256Hex(string data) {
+    public static string Sha256Hex(string? data) {
         if (data == null) { return ""; }
         if (data.Length == 0) { return OssSigner.EMPTY_SHA256_HEX; }
         byte[] h = Sha256.Hash(data, data.Length);

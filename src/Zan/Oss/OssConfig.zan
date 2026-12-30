@@ -1,6 +1,4 @@
 using System;
-using System.Interop;
-using Zan.Net;
 
 namespace Zan.Oss;
 
@@ -34,7 +32,7 @@ public class OssConfig {
     // 端点主机中是否含 {bucket} 占位（Parse 时已替换；为 true 时不再拼桶名前缀）。
     public bool hostHasBucket;
     // 外呼策略（可空）；默认禁止回环地址，测试或内网端点需显式 AllowLoopback()。
-    public ExternalCallPolicy callPolicy;
+    public ExternalCallPolicy? callPolicy;
 
     public OssConfig() {
         this.driver = "";

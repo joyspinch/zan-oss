@@ -1,5 +1,4 @@
 using System;
-using System.Interop;
 using Zan.Net.Http;
 
 namespace Zan.Oss;
@@ -17,7 +16,7 @@ public class OssResult {
     /// <summary>对象 ETag（服务端返回时才有）。</summary>
     public string etag;
     /// <summary>响应正文（Get 填充）。</summary>
-    public byte[] body;
+    public byte[]? body;
     /// <summary>响应正文长度。</summary>
     public int bodyLength;
 
@@ -33,7 +32,7 @@ public class OssResult {
     /// <summary>正文按文本读出（二进制内容会失真，仅用于错误信息）。</summary>
     public string BodyText() {
         if (this.body == null || this.bodyLength <= 0) { return ""; }
-        return this.body.ToStr(0, this.bodyLength);
+        return this.body!.ToStr(0, this.bodyLength);
     }
 
     /// <summary>构造一个失败回执（请求没发出去的场景）。</summary>
@@ -44,7 +43,7 @@ public class OssResult {
     }
 
     /// <summary>把 HTTP 响应折成回执：2xx 记成功，失败时截取正文前 300 字当原因。</summary>
-    public static OssResult Of(HttpResponse resp) {
+    public static OssResult Of(HttpResponse? resp) {
         OssResult r = new OssResult();
         if (resp == null) {
             r.error = "无响应";
